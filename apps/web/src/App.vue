@@ -8,11 +8,9 @@ import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import {
   businessToday,
   coversDate,
-  dateOrdinal,
   isCalendarDate,
-  shiftDate,
+  monthCalendarDates,
   shiftMonth,
-  weekDates,
 } from '@dayline/core';
 import { recordView } from './records/view-state';
 import PlannerIcon from './components/PlannerIcon.vue';
@@ -188,13 +186,7 @@ const monthLabel = computed(() =>
 
 const calendarDays = computed(() => {
   if (!isCalendarDate(calendarMonth.value)) return [];
-  const start = weekDates(calendarMonth.value)[0];
-  if (!start) return [];
-  return Array.from({ length: 42 }, (_, i) =>
-    dateOrdinal(start) + i <= dateOrdinal('9999-12-31')
-      ? shiftDate(start, i)
-      : null,
-  );
+  return monthCalendarDates(calendarMonth.value);
 });
 watch(
   () => [route.path, mode.value, current.value?.id] as const,

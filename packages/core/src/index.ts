@@ -152,3 +152,4 @@ export function formatBeijingTime(value: string | null | undefined): string {
 
 export * from './appearance.js';
 export * from './focus-heat.js';
+export * from './calendar.js';

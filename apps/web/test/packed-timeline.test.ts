@@ -448,7 +448,10 @@ it('shows a compact read-only date range and metrics with an explicit edit actio
     expect(w.text()).toContain('29 天');
     expect(w.text()).toContain('重点日期1 天');
     expect(w.find('[aria-label="编辑事项"]').exists()).toBe(false);
-    expect(w.find('input,form').exists()).toBe(false);
+    expect(w.find('form, input:not([type="month"])').exists()).toBe(false);
+    expect(w.get('input[type="month"]').attributes('aria-label')).toBe(
+      '选择年月',
+    );
     expect(w.get('details').attributes('open')).toBeUndefined();
     await w.setProps({ readonly: false });
     await w.get('[aria-label="编辑事项"]').trigger('click');

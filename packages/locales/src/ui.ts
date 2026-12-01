@@ -1,3 +1,5 @@
+import entryCalendarZh from './ui/zh-CN/entryCalendar.json' with { type: 'json' };
+import entryCalendarEn from './ui/en/entryCalendar.json' with { type: 'json' };
 import { sharedMessages } from './shared/index.js';
 import pwaZh from './ui/zh-CN/pwa.json' with { type: 'json' };
 import pwaEn from './ui/en/pwa.json' with { type: 'json' };
@@ -71,6 +73,7 @@ import en35 from './ui/en/timelineView.json' with { type: 'json' };
 import en37 from './ui/en/workspace.json' with { type: 'json' };
 export const uiMessages: Record<'zh-CN' | 'en', Record<string, string>> = {
   'zh-CN': {
+    ...entryCalendarZh,
     ...datesZh,
     ...pwaZh,
     ...zh0,
@@ -108,6 +111,7 @@ export const uiMessages: Record<'zh-CN' | 'en', Record<string, string>> = {
     ...zh37,
   },
   en: {
+    ...entryCalendarEn,
     ...datesEn,
     ...pwaEn,
     ...en0,
