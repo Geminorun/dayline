@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { tr } from '../i18n/index';
 import { computed } from 'vue';
-import { durationDays, entryStatus } from '@dayline/core';
+import { durationDays, entryStatus, validFocusDays } from '@dayline/core';
 import type { CategoryDto, EntryDto, FocusDayDto } from '@dayline/contracts';
 import IconButton from '../components/IconButton.vue';
+import EntryCalendar from './EntryCalendar.vue';
 const props = defineProps<{
   entry: EntryDto;
   categories: CategoryDto[];
   focusDays: FocusDayDto[];
   today: string;
+  initialDate?: string;
   readonly: boolean;
 }>();
 const emit = defineEmits<{ edit: []; close: [] }>();
@@ -16,8 +18,7 @@ const category = computed(() =>
   props.categories.find((c) => c.id === props.entry.categoryId),
 );
 const dates = computed(() =>
-  props.focusDays
-    .filter((f) => f.entryId === props.entry.id && f.focused)
+  validFocusDays([props.entry], props.focusDays, props.today)
     .map((f) => f.date)
     .sort()
     .reverse(),
@@ -87,6 +88,13 @@ const dates = computed(() =>
         <dd>{{ tr('data.days', { value0: dates.length }) }}</dd>
       </div>
     </dl>
+    <EntryCalendar
+      :entry="entry"
+      :focus-dates="dates"
+      :today="today"
+      :initial-date="initialDate ?? today"
+      :color="category?.color ?? '#A0A4B3'"
+    />
     <details v-if="dates.length" class="detail-focus-dates">
       <summary>{{ tr('common.viewFocusDates') }}</summary>
       <p>{{ dates.join('、') }}</p>

@@ -1902,7 +1902,7 @@ dd {
   padding: 0;
 }
 .planner-dialog.entry-detail-dialog {
-  width: min(420px, calc(100vw - 32px));
+  width: min(560px, calc(100vw - 32px));
   padding: 0;
 }
 .entry-detail-dialog .planner-dialog-content {
@@ -1944,6 +1944,7 @@ dd {
 .entry-detail-fields dt {
   color: var(--muted);
   font-size: 11px;
+  margin-top: 0;
   margin-bottom: 4px;
 }
 .entry-detail-fields dd {
@@ -2607,4 +2608,39 @@ dd {
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 11px;
+}
+
+/* A native button stretches over the card; independent actions sit above it. */
+.date-record .entry-view {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  padding: 0;
+  cursor: pointer;
+  filter: none;
+}
+.date-record .entry-view::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+.date-record .entry-view:focus-visible {
+  outline: none;
+}
+.date-record .entry-view:active {
+  /* A transform would move the stretched hit area into the title button. */
+  transform: none;
+}
+.date-record .entry-view:focus-visible::after {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+.date-record .event-top-right button,
+.date-record .event-actions button {
+  position: relative;
+  z-index: 1;
 }

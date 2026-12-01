@@ -4,5 +4,6 @@
   "entryRow.highlightsOfTheDay": "{value0} {value1} {value2}当天重点",
   "entryRow.days": "{value0} {value1} 天",
   "entryRow.edit": "编辑{value0}",
-  "entryRow.delete": "删除{value0}"
+  "entryRow.delete": "删除{value0}",
+  "entryRow.viewDetails": "查看{title}的事项日历"
 }

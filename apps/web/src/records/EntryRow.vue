@@ -21,7 +21,13 @@ const props = defineProps<{
   busy: boolean;
   readonly: boolean;
 }>();
-const emit = defineEmits<{ edit: []; finish: []; remove: []; focus: [] }>();
+const emit = defineEmits<{
+  view: [];
+  edit: [];
+  finish: [];
+  remove: [];
+  focus: [];
+}>();
 const statuses = {
   get ongoing() {
     return tr('common.ongoing');
@@ -94,7 +100,16 @@ const dayNumber = computed(() =>
           }}</span>
         </div>
       </div>
-      <h3 class="event-title">{{ entry.title }}</h3>
+      <h3 class="event-title">
+        <button
+          type="button"
+          class="entry-view"
+          :aria-label="tr('entryRow.viewDetails', { title: entry.title })"
+          @click="emit('view')"
+        >
+          {{ entry.title }}
+        </button>
+      </h3>
       <div class="record-actions">
         <div class="record-range">
           <PlannerIcon name="calendar" /><span>{{

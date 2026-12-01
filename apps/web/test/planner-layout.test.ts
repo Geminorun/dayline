@@ -86,6 +86,26 @@ it('connects the reference calendar, modal editor, daily focus, categories and t
       ),
     ).toBe(true);
   });
+  const dataVersion = workspace.snapshot.value?.dataVersion;
+  await wrapper.get('.entry-view').trigger('click');
+  await flushPromises();
+  expect(router.currentRoute.value.path).toBe('/entries/' + id);
+  expect(router.currentRoute.value.query.edit).toBeUndefined();
+  expect(wrapper.find('dialog form').exists()).toBe(false);
+  const calendarMonth = wrapper.get<HTMLInputElement>(
+    'dialog input[type="month"]',
+  );
+  expect(calendarMonth.element.value).toBe(date.slice(0, 7));
+  await calendarMonth.setValue('2024-02');
+  expect(wrapper.get('dialog [data-date="2024-02-29"]').text()).toContain('29');
+  expect(workspace.snapshot.value?.dataVersion).toBe(dataVersion);
+  await wrapper.get('dialog [aria-label="关闭详情"]').trigger('click');
+  await flushPromises();
+  expect(router.currentRoute.value.fullPath).toBe('/day?date=' + date);
+  expect(wrapper.get('.mini-days .selected').attributes('aria-label')).toBe(
+    date,
+  );
+  expect(wrapper.find('dialog').exists()).toBe(false);
   await wrapper.get('.event-actions button[title="编辑"]').trigger('click');
   await flushPromises();
   expect(wrapper.get('dialog[open]').attributes('aria-label')).toBe('事项编辑');

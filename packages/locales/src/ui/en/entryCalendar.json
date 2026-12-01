@@ -1,0 +1,14 @@
+{
+  "entryCalendar.title": "Entry calendar",
+  "entryCalendar.chooseMonth": "Choose month and year",
+  "entryCalendar.jumpStart": "Start",
+  "entryCalendar.jumpEnd": "End",
+  "entryCalendar.singleDay": "Start/end",
+  "entryCalendar.start": "Start",
+  "entryCalendar.end": "End",
+  "entryCalendar.outside": "Outside this entry’s dates",
+  "entryCalendar.planned": "Planned date",
+  "entryCalendar.focus": "Focus day",
+  "entryCalendar.unmarked": "No focus marked",
+  "entryCalendar.range": "Entry dates"
+}

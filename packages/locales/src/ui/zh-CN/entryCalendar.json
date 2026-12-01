@@ -1,0 +1,14 @@
+{
+  "entryCalendar.title": "事项日历",
+  "entryCalendar.chooseMonth": "选择年月",
+  "entryCalendar.jumpStart": "开始日",
+  "entryCalendar.jumpEnd": "结束日",
+  "entryCalendar.singleDay": "起止",
+  "entryCalendar.start": "开始",
+  "entryCalendar.end": "结束",
+  "entryCalendar.outside": "不在事项范围内",
+  "entryCalendar.planned": "计划日期",
+  "entryCalendar.focus": "重点日",
+  "entryCalendar.unmarked": "未标记重点",
+  "entryCalendar.range": "事项范围"
+}
