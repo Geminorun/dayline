@@ -2,13 +2,19 @@
 import { tr } from '../i18n/index';
 import { computed } from 'vue';
 import { durationDays, entryStatus, validFocusDays } from '@dayline/core';
-import type { CategoryDto, EntryDto, FocusDayDto } from '@dayline/contracts';
+import type {
+  CategoryDto,
+  EntryDto,
+  FocusDayDto,
+  MomentDto,
+} from '@dayline/contracts';
 import IconButton from '../components/IconButton.vue';
 import EntryCalendar from './EntryCalendar.vue';
 const props = defineProps<{
   entry: EntryDto;
   categories: CategoryDto[];
   focusDays: FocusDayDto[];
+  moments?: MomentDto[];
   today: string;
   initialDate?: string;
   readonly: boolean;
@@ -91,6 +97,7 @@ const dates = computed(() =>
     <EntryCalendar
       :entry="entry"
       :focus-dates="dates"
+      :moments="moments ?? []"
       :today="today"
       :initial-date="initialDate ?? today"
       :color="category?.color ?? '#A0A4B3'"

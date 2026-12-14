@@ -36,6 +36,7 @@ model User {
   targetMerges           AccountMerge[]        @relation("MergeTarget")
   importJobs             ImportJob[]
   categories             Category[]
+  moments                DailyMoment[]
   entries                Entry[]
   sessions               Session[]
   accounts               Account[]
@@ -171,6 +172,7 @@ model Entry {
   createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
   focusDays    EntryFocusDay[]
+  moments      DailyMoment[]
 
   @@index([userId, startDate, id])
   @@index([userId, categoryId])
@@ -283,4 +285,22 @@ model MergeRecordMapping {
   mappings Json
 
   @@map("merge_record_mappings")
+}
+
+model DailyMoment {
+  id        String @id @db.Uuid
+  userId    String @map("user_id") @db.Uuid
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  content   String @db.VarChar(500)
+  time      String? @db.VarChar(5)
+  entryId   String? @map("entry_id") @db.Uuid
+  entry     Entry? @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  version   Int @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([userId, date, id])
+  @@index([entryId])
+  @@map("daily_moments")
 }

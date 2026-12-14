@@ -59,6 +59,7 @@ export class ExportsController {
       categories: data.categories,
       entries: [...data.entries, ...data.trashEntries],
       focusDays: data.focusDays,
+      moments: data.moments,
     };
   }
   @Get('csv')

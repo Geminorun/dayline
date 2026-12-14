@@ -15,6 +15,8 @@ import {
 } from '@dayline/contracts';
 import {
   initializeFilePlan,
+  prepareMomentImport,
+  applyMomentImport,
   reassessFilePlan,
   reconcileFileCategories,
   reviewFileCategory,
@@ -38,6 +40,7 @@ import { AppError } from '../common/app-error.js';
 import { Clock } from '../records/clock.js';
 import {
   categoryDto,
+  momentDto,
   entryDto,
   focusDto,
   databaseDate,
@@ -86,7 +89,8 @@ export class ImportsService {
     return [userId, ...sources.map((s) => s.id)];
   }
   private async cloud(tx: Tx, userId: string) {
-    const [categories, entries, focus] = await Promise.all([
+    const [moments, categories, entries, focus] = await Promise.all([
+      tx.dailyMoment.findMany({ where: { userId }, orderBy: { id: 'asc' } }),
       tx.category.findMany({ where: { userId }, orderBy: categoryOrder }),
       tx.entry.findMany({ where: { userId }, orderBy: { id: 'asc' } }),
       tx.entryFocusDay.findMany({
@@ -98,6 +102,7 @@ export class ImportsService {
       categories: categories.map(categoryDto),
       entries: entries.map(entryDto),
       focusDays: focus.map(focusDto),
+      moments: moments.map(momentDto),
     };
   }
   private digest(plan: ImportJobDto) {
@@ -164,6 +169,7 @@ export class ImportsService {
         categories: source.categories,
         entries: source.entries,
         focusDays: source.focusDays,
+        moments: source.moments,
       },
       true,
     );
@@ -332,6 +338,13 @@ export class ImportsService {
           ),
           result: null,
         };
+        if (source.moments?.length)
+          plan.momentRows = prepareMomentImport(
+            source,
+            cloud,
+            randomUUID,
+            processed,
+          );
         if (source.file)
           initializeFilePlan(plan, source, cloud, processed, now.toISOString());
         this.ready(plan, cloud.categories);
@@ -349,6 +362,7 @@ export class ImportsService {
           },
         });
         const empty =
+          cloud.moments.length === 0 &&
           cloud.entries.length === 0 &&
           cloud.focusDays.length === 0 &&
           cloud.categories.length === DEFAULT_CATEGORIES.length &&
@@ -577,6 +591,11 @@ export class ImportsService {
       }),
     );
     if (
+      (plan.momentRows ?? []).some(
+        (row) =>
+          row.action === 'create_copy' &&
+          completed.has(row.sourceKey + '@' + row.sourceDigest),
+      ) ||
       plan.rows.some(
         (row) =>
           row.action === 'create_copy' &&
@@ -675,6 +694,8 @@ export class ImportsService {
       await tx.entryFocusDay.createMany({
         data: newFocus.slice(offset, offset + 1000),
       });
+    const momentResult = await this.applyMoments(tx, actor, plan, now);
+    changed = changed || momentResult.created > 0;
     const dataVersion = changed
       ? (
           await tx.user.update({
@@ -690,6 +711,13 @@ export class ImportsService {
       unchanged: 0,
       skipped,
       mappings,
+      ...(plan.momentRows?.length
+        ? {
+            momentsCreated: momentResult.created,
+            momentsSkipped: momentResult.skipped,
+            momentMappings: momentResult.mappings,
+          }
+        : {}),
       committedAt: now.toISOString(),
     };
     plan.status = 'committed';
@@ -706,6 +734,39 @@ export class ImportsService {
       },
     });
     return plan;
+  }
+  private async applyMoments(
+    tx: Tx,
+    actor: Actor,
+    plan: ImportJobDto,
+    now: Date,
+  ) {
+    if (!plan.momentRows?.length)
+      return { created: 0, skipped: 0, mappings: [] };
+    const cloud = await this.cloud(tx, actor.userId);
+    let applied: ReturnType<typeof applyMomentImport>;
+    try {
+      applied = applyMomentImport(cloud, plan, now.toISOString());
+    } catch (error) {
+      if (error instanceof Error && 'code' in error)
+        throw new AppError(409, String(error.code), error.message);
+      throw error;
+    }
+    const existing = new Set(cloud.moments.map((moment) => moment.id));
+    const data = applied.moments
+      .filter((moment) => !existing.has(moment.id))
+      .map((moment) => ({
+        ...moment,
+        userId: actor.userId,
+        date: databaseDate(moment.date),
+        createdAt: now,
+        updatedAt: now,
+      }));
+    for (let offset = 0; offset < data.length; offset += 1000)
+      await tx.dailyMoment.createMany({
+        data: data.slice(offset, offset + 1000),
+      });
+    return applied;
   }
   private async applyFile(
     tx: Tx,
@@ -820,7 +881,9 @@ export class ImportsService {
       await tx.entryFocusDay.createMany({
         data: newFocus.slice(offset, offset + 1000),
       });
+    const momentResult = await this.applyMoments(tx, actor, plan, now);
     const changed =
+      momentResult.created ||
       newEntries.length ||
       applied.updated ||
       changedCategories.length ||
@@ -841,6 +904,13 @@ export class ImportsService {
       skipped: applied.skipped,
       mappings: applied.mappings,
       categoryMappings: applied.categoryMappings,
+      ...(plan.momentRows?.length
+        ? {
+            momentsCreated: momentResult.created,
+            momentsSkipped: momentResult.skipped,
+            momentMappings: momentResult.mappings,
+          }
+        : {}),
       committedAt: now.toISOString(),
     };
     plan.status = 'committed';

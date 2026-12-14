@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   categoryDtoSchema,
   entryDtoSchema,
+  momentsSchema,
   focusDayDtoSchema,
   categoryNameSchema,
   colorSchema,
@@ -73,6 +74,7 @@ const summarySchema = z.object({
   trash: z.number().int().nonnegative(),
   categories: z.number().int().nonnegative(),
   focusDays: z.number().int().nonnegative(),
+  moments: z.number().int().nonnegative().optional(),
 });
 export const mergeCategorySchema = z.object({
   sourceId: z.uuid(),
@@ -106,6 +108,8 @@ export const mergePlanSchema = z.object({
   categoryMappings: z.array(mergeCategorySchema),
   entries: z.array(entryDtoSchema),
   targetEntries: z.array(entryDtoSchema),
+  moments: momentsSchema,
+  targetMoments: momentsSchema,
   targetFocusDays: z.array(focusDayDtoSchema),
   focusDays: z.array(focusDayDtoSchema),
   canCommit: z.boolean(),

@@ -3,6 +3,8 @@ import { businessToday } from '@dayline/core';
 import { guestPackageSchema } from './guest.js';
 import {
   categoryDtoSchema,
+  momentsSchema,
+  momentDtoSchema,
   entryDtoSchema,
   focusDayDtoSchema,
   categoryNameSchema,
@@ -74,6 +76,15 @@ export const importRowSchema = z.object({
   processed: z.boolean().optional(),
   choice: z.enum(['create_copy', 'skip', 'apply_update', 'restore']).optional(),
 });
+export const momentImportRowSchema = z.object({
+  sourceKey: z.string().min(1).max(160),
+  sourceDigest: z.string(),
+  source: momentDtoSchema,
+  candidateId: z.uuid(),
+  action: z.enum(['create_copy', 'skip']),
+  previousTargetId: z.uuid().nullable(),
+});
+export type MomentImportRow = z.infer<typeof momentImportRowSchema>;
 export const importResultSchema = z.object({
   dataVersion: dataVersionSchema,
   created: z.number().int().nonnegative(),
@@ -88,6 +99,17 @@ export const importResultSchema = z.object({
     }),
   ),
   categoryMappings: z
+    .array(
+      z.object({
+        sourceKey: z.string(),
+        sourceDigest: z.string(),
+        targetId: z.uuid(),
+      }),
+    )
+    .optional(),
+  momentsCreated: z.number().int().nonnegative().optional(),
+  momentsSkipped: z.number().int().nonnegative().optional(),
+  momentMappings: z
     .array(
       z.object({
         sourceKey: z.string(),
@@ -122,6 +144,7 @@ export const importJobSchema = z.object({
   }),
   categoryMappings: z.array(categoryMappingSchema),
   rows: z.array(importRowSchema),
+  momentRows: z.array(momentImportRowSchema).max(10_000).optional(),
   result: importResultSchema.nullable(),
   counts: z
     .object({
@@ -194,6 +217,7 @@ export const importCloudSchema = z.object({
   categories: z.array(categoryDtoSchema),
   entries: z.array(entryDtoSchema),
   focusDays: z.array(focusDayDtoSchema),
+  moments: momentsSchema,
 });
 
 // Platform/file parsers normalize into this bounded source; permission still comes from Actor.
@@ -205,6 +229,7 @@ export const normalizedImportSourceSchema = z
     categories: z.array(categoryDtoSchema).min(1).max(20),
     entries: z.array(entryDtoSchema).max(MAX_IMPORT_ENTRIES),
     focusDays: z.array(focusDayDtoSchema).max(MAX_IMPORT_FOCUS),
+    moments: momentsSchema,
     file: z
       .object({
         digest: z.string(),
@@ -229,6 +254,7 @@ export const normalizedImportSourceSchema = z
         entries: source.entries.filter((e) => !e.deletedAt),
         trashEntries: source.entries.filter((e) => e.deletedAt),
         focusDays: source.focusDays,
+        moments: source.moments,
       }).success,
   );
 export type NormalizedImportSource = z.infer<
@@ -268,6 +294,7 @@ export function importReceiptIndex(receipts: ImportResult[]) {
     for (const mapping of [
       ...receipt.mappings,
       ...(receipt.categoryMappings ?? []),
+      ...(receipt.momentMappings ?? []),
     ]) {
       index.set(mapping.sourceKey, mapping);
       index.set(mapping.sourceKey + '@' + mapping.sourceDigest, mapping);

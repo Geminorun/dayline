@@ -2,8 +2,14 @@ import type {
   Category,
   Entry,
   EntryFocusDay,
+  DailyMoment,
 } from '../generated/prisma/client.js';
-import type { CategoryDto, EntryDto, FocusDayDto } from '@dayline/contracts';
+import type {
+  CategoryDto,
+  EntryDto,
+  FocusDayDto,
+  MomentDto,
+} from '@dayline/contracts';
 export function calendarDate(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
@@ -42,5 +48,18 @@ export function focusDto(value: EntryFocusDay): FocusDayDto {
     date: calendarDate(value.date),
     focused: value.focused,
     version: value.version,
+  };
+}
+
+export function momentDto(value: DailyMoment): MomentDto {
+  return {
+    id: value.id,
+    date: calendarDate(value.date),
+    content: value.content,
+    time: value.time,
+    entryId: value.entryId,
+    version: value.version,
+    createdAt: value.createdAt.toISOString(),
+    updatedAt: value.updatedAt.toISOString(),
   };
 }

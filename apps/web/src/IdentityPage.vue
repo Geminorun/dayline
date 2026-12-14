@@ -730,6 +730,14 @@ onBeforeUnmount(() => {
           })
         }}
       </p>
+      <p v-if="plan.sourceSummary.moments || plan.targetSummary.moments">
+        {{
+          tr('moments.mergeSummary', {
+            source: plan.sourceSummary.moments ?? 0,
+            target: plan.targetSummary.moments ?? 0,
+          })
+        }}
+      </p>
       <p v-for="conflict in plan.conflicts" :key="conflict" class="error">
         {{ renderMessage(conflict) }}
       </p>

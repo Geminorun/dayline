@@ -25,7 +25,12 @@ import type { Actor } from '../common/request-context.js';
 import { AppError } from '../common/app-error.js';
 import { ActionProofService } from '../auth/action-proof.service.js';
 import { AuthAdapter } from '../auth/adapter/auth-adapter.js';
-import { categoryDto, entryDto, focusDto } from '../records/record-dto.js';
+import {
+  categoryDto,
+  entryDto,
+  focusDto,
+  momentDto,
+} from '../records/record-dto.js';
 import { identityJson } from './identity.service.js';
 const stale = () =>
   new AppError(
@@ -122,7 +127,8 @@ export class MergesService {
       );
   }
   private async cloud(tx: Tx, userId: string) {
-    const [categories, entries, focusDays] = await Promise.all([
+    const [moments, categories, entries, focusDays] = await Promise.all([
+      tx.dailyMoment.findMany({ where: { userId }, orderBy: { id: 'asc' } }),
       tx.category.findMany({ where: { userId }, orderBy: categoryOrder }),
       tx.entry.findMany({ where: { userId }, orderBy: { id: 'asc' } }),
       tx.entryFocusDay.findMany({
@@ -134,6 +140,7 @@ export class MergesService {
       categories: categories.map(categoryDto),
       entries: entries.map(entryDto),
       focusDays: focusDays.map(focusDto),
+      moments: moments.map(momentDto),
     };
   }
   private ready(plan: MergePlan) {
@@ -141,6 +148,11 @@ export class MergesService {
       .filter((m) => !m.targetId)
       .map((m) => m.name);
     plan.conflicts = [];
+    if (
+      (plan.sourceSummary.moments ?? 0) + (plan.targetSummary.moments ?? 0) >
+      10_000
+    )
+      plan.conflicts.push('moments.limit');
     if (plan.categoryMappings.some((m) => m.needsReview))
       plan.conflicts.push('同名异色分类需要明确改名或映射。');
     if (plan.targetCategories.length + names.length > 20)
@@ -234,6 +246,7 @@ export class MergesService {
           trash: cloud.entries.filter((e) => e.deletedAt).length,
           categories: cloud.categories.length,
           focusDays: cloud.focusDays.length,
+          moments: cloud.moments.length,
         });
         const reservedNames = new Set(target.categories.map((c) => c.name));
         const proposed = source.categories.map((c) => {
@@ -277,6 +290,8 @@ export class MergesService {
           categoryMappings: proposed,
           entries: source.entries,
           targetEntries: target.entries,
+          moments: source.moments,
+          targetMoments: target.moments,
           targetFocusDays: target.focusDays,
           focusDays: source.focusDays,
           canCommit: false,
@@ -505,6 +520,10 @@ export class MergesService {
             data: { userId: row.targetUserId, categoryId: targetId },
           });
         }
+        await tx.dailyMoment.updateMany({
+          where: { userId: row.sourceUserId },
+          data: { userId: row.targetUserId },
+        });
         await tx.category.deleteMany({ where: { userId: row.sourceUserId } });
         const emailEvidence = await tx.emailBindingRequest.findFirst({
           where: {

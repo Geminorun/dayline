@@ -138,6 +138,62 @@ export const focusDayDtoSchema = z.object({
   focused: z.boolean(),
   version: z.number().int().nonnegative(),
 });
+export const momentContentSchema = text(500);
+export const momentTimeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+const momentFields = {
+  date: dateSchema,
+  content: momentContentSchema,
+  time: momentTimeSchema.nullable(),
+  entryId: z.uuid().nullable(),
+};
+export const createMomentSchema = z
+  .object({ id: z.uuid(), ...momentFields })
+  .strict();
+export const patchMomentSchema = z
+  .object({
+    expectedVersion: versionSchema,
+    date: dateSchema.optional(),
+    content: momentContentSchema.optional(),
+    time: momentTimeSchema.nullable().optional(),
+    entryId: z.uuid().nullable().optional(),
+  })
+  .strict()
+  .refine((value) =>
+    Object.keys(value).some((key) => key !== 'expectedVersion'),
+  );
+export const momentDtoSchema = z.object({
+  id: z.uuid(),
+  ...momentFields,
+  version: versionSchema,
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export const momentResultSchema = z.object({ moment: momentDtoSchema });
+export const deleteMomentResultSchema = z.object({
+  success: z.literal(true),
+  deletedMomentId: z.uuid(),
+});
+export type MomentDto = z.infer<typeof momentDtoSchema>;
+export type CreateMomentInput = z.infer<typeof createMomentSchema>;
+export type PatchMomentInput = z.infer<typeof patchMomentSchema>;
+/** Optional only for reading backups/caches produced before moments existed. */
+export const momentsSchema = z
+  .array(momentDtoSchema.strict())
+  .max(10_000)
+  .optional();
+export function validMomentGraph(
+  moments: MomentDto[] | undefined,
+  entries: { id: string }[],
+) {
+  const ids = new Set(entries.map((entry) => entry.id));
+  return (
+    new Set(moments?.map((moment) => moment.id)).size ===
+      (moments?.length ?? 0) &&
+    (moments ?? []).every(
+      (moment) => !moment.entryId || ids.has(moment.entryId),
+    )
+  );
+}
 export const snapshotDtoSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -150,11 +206,14 @@ export const snapshotDtoSchema = z
     entries: z.array(entryDtoSchema),
     trashEntries: z.array(entryDtoSchema),
     focusDays: z.array(focusDayDtoSchema),
+    moments: momentsSchema,
   })
   .superRefine((data, ctx) => {
     const categoryIds = new Set(data.categories.map((c) => c.id));
     const entries = [...data.entries, ...data.trashEntries];
     const entryById = new Map(entries.map((e) => [e.id, e]));
+    if (!validMomentGraph(data.moments, entries))
+      ctx.addIssue({ code: 'custom', message: '片段标识或关联事项损坏' });
     const focusKeys = new Set<string>();
     if (
       !data.categories.length ||

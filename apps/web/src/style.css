@@ -2644,3 +2644,7 @@ dd {
   position: relative;
   z-index: 1;
 }
+
+.daily-main-column {
+  min-width: 0;
+}
