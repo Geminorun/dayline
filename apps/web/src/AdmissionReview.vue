@@ -117,6 +117,9 @@ function chooseRow(index: number, event: Event) {
           value1: job.result?.skipped,
         })
       }}
+      <span v-if="job.result?.momentsCreated !== undefined">{{
+        tr('moments.imported', { count: job.result.momentsCreated })
+      }}</span>
     </p>
     <template v-else-if="job.status === 'preview'"
       ><p>

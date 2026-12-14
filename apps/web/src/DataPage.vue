@@ -552,13 +552,22 @@ async function commit() {
     if (next.result && op.scope === 'account')
       api.acknowledgeWrite(next, next.result.dataVersion);
     const result = next.result;
-    const message = msg('data.importSuccessfulAddedItemsUpdatedItems', {
-      value0: result?.created ?? 0,
-      value1: result?.updated ?? 0,
-      value2: result?.skipped
-        ? tr('data.itemsSkipped', { value0: result.skipped })
-        : '',
-    });
+    const message =
+      result?.momentsCreated !== undefined
+        ? msg('moments.importComplete', {
+            entries: result.created,
+            updated: result.updated ?? 0,
+            skippedEntries: result.skipped,
+            moments: result.momentsCreated,
+            skippedMoments: result.momentsSkipped ?? 0,
+          })
+        : msg('data.importSuccessfulAddedItemsUpdatedItems', {
+            value0: result?.created ?? 0,
+            value1: result?.updated ?? 0,
+            value2: result?.skipped
+              ? tr('data.itemsSkipped', { value0: result.skipped })
+              : '',
+          });
     notice.value = message;
     space.notice.value = message;
     if (receiptWarning)
@@ -911,7 +920,15 @@ const fieldLabel: Record<string, string> = {
                       : tr('common.importCanceled')
               }}
             </h2>
-            <MomentImportSummary :rows="plan.momentRows ?? []" />
+            <MomentImportSummary
+              v-if="plan.status === 'preview'"
+              :rows="plan.momentRows ?? []"
+            />
+            <p v-else-if="plan.result?.momentsCreated !== undefined">
+              {{
+                tr('moments.imported', { count: plan.result.momentsCreated })
+              }}
+            </p>
             <div class="import-counts">
               <span
                 >{{ tr('common.new')

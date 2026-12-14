@@ -1169,7 +1169,7 @@ it('saves moments with ownership, idempotency, versions and snapshot ETags, and 
   expect(saved.data.focusDays).toHaveLength(0);
   expect(saved.response.headers.etag).not.toBe(before.response.headers.etag);
   await call(owner, 'get', '/snapshot')
-    .set('If-None-Match', saved.response.headers.etag)
+    .set('If-None-Match', z.string().parse(saved.response.headers.etag))
     .expect(304);
   const duplicate = await call(owner, 'post', '/moments')
     .send(input)

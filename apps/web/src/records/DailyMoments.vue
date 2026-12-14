@@ -506,6 +506,10 @@ async function confirmRemoval() {
   font: inherit;
   font-size: 12px;
 }
+.moment-form textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
 .moment-form textarea {
   resize: vertical;
   min-height: 76px;
@@ -517,6 +521,7 @@ async function confirmRemoval() {
   color: var(--muted);
 }
 .moment-form summary {
+  background: transparent;
   cursor: pointer;
   padding: 5px 0;
 }

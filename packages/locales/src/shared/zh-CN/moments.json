@@ -28,5 +28,6 @@
   "moments.unavailable": "原关联事项已移入回收站",
   "moments.savedFor": "保存至 {date}",
   "moments.imported": "已导入 {count} 条当天片段。",
-  "moments.mergeSummary": "来源有 {source} 条当天片段，当前账号有 {target} 条，合并时全部保留。"
+  "moments.mergeSummary": "来源有 {source} 条当天片段，当前账号有 {target} 条，合并时全部保留。",
+  "moments.importComplete": "导入完成：事项新增 {entries}、更新 {updated}、跳过 {skippedEntries}；片段新增 {moments}、跳过 {skippedMoments}。"
 }

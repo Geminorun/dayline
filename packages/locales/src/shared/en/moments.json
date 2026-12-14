@@ -28,5 +28,6 @@
   "moments.unavailable": "The related entry is in the trash",
   "moments.savedFor": "Save to {date}",
   "moments.imported": "Imported {count} daily moments.",
-  "moments.mergeSummary": "The source has {source} daily moments and the current account has {target}. All will be retained."
+  "moments.mergeSummary": "The source has {source} daily moments and the current account has {target}. All will be retained.",
+  "moments.importComplete": "Import complete. Entries — new: {entries}, updated: {updated}, skipped: {skippedEntries}. Moments — new: {moments}, skipped: {skippedMoments}."
 }
