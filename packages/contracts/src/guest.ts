@@ -10,6 +10,10 @@ import {
 } from '@dayline/core';
 import {
   categoryDtoSchema,
+  momentsSchema,
+  validMomentGraph,
+  createMomentSchema,
+  patchMomentSchema,
   entryDtoSchema,
   focusDayDtoSchema,
   createEntrySchema,
@@ -36,6 +40,7 @@ export const guestPackageSchema = z
     categories: z.array(categoryDtoSchema).min(1).max(20),
     entries: z.array(entryDtoSchema),
     focusDays: z.array(focusDayDtoSchema),
+    moments: momentsSchema,
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -63,6 +68,8 @@ export const guestPackageSchema = z
           message: '事项引用、区间或回收站状态损坏',
         });
     }
+    if (!validMomentGraph(data.moments, data.entries))
+      ctx.addIssue({ code: 'custom', message: '片段标识或关联事项损坏' });
     const savedToday = businessToday(new Date(data.savedAt));
     for (const day of data.focusDays) {
       const key = day.entryId + day.date,
@@ -137,9 +144,13 @@ export function guestSnapshot(data: GuestPackage, today: string): SnapshotDto {
     entries: data.entries.filter((e) => !e.deletedAt),
     trashEntries: data.entries.filter((e) => e.deletedAt),
     focusDays: data.focusDays,
+    moments: data.moments,
   };
 }
 export type GuestMutation =
+  | { kind: 'createMoment'; input: unknown }
+  | { kind: 'updateMoment'; id: string; input: unknown }
+  | { kind: 'deleteMoment'; id: string; expectedVersion: number }
   | { kind: 'create'; input: unknown }
   | { kind: 'update'; id: string; input: unknown }
   | {
@@ -202,6 +213,62 @@ export function mutateGuest(
     changed = true;
   };
   switch (mutation.kind) {
+    case 'createMoment': {
+      const input = valid(createMomentSchema, mutation.input);
+      if (input.entryId) entry(input.entryId);
+      const old = data.moments?.find((m) => m.id === input.id);
+      if (old) {
+        if (
+          old.content !== input.content ||
+          old.date !== input.date ||
+          old.time !== input.time ||
+          old.entryId !== input.entryId
+        )
+          fail('IDEMPOTENCY_KEY_REUSED', msg('errors.guestIdentifierUsed'));
+        break;
+      }
+      if ((data.moments?.length ?? 0) >= 10_000)
+        fail('MOMENT_LIMIT_EXCEEDED', msg('moments.limit'));
+      data.moments = [
+        ...(data.moments ?? []),
+        { ...input, version: 1, createdAt: now, updatedAt: now },
+      ];
+      changed = true;
+      break;
+    }
+    case 'updateMoment':
+    case 'deleteMoment': {
+      const old =
+        data.moments?.find((m) => m.id === mutation.id) ??
+        fail('RESOURCE_NOT_FOUND', msg('errors.recordDoesNotExist'));
+      if (mutation.kind === 'deleteMoment') {
+        version(mutation.expectedVersion, old.version);
+        data.moments = data.moments?.filter((m) => m.id !== old.id);
+      } else {
+        const { expectedVersion, ...input } = valid(
+          patchMomentSchema,
+          mutation.input,
+        );
+        version(expectedVersion, old.version);
+        if (input.entryId && input.entryId !== old.entryId)
+          entry(input.entryId);
+        const next = {
+          ...old,
+          date: input.date ?? old.date,
+          content: input.content ?? old.content,
+          time: input.time === undefined ? old.time : input.time,
+          entryId: input.entryId === undefined ? old.entryId : input.entryId,
+        };
+        if (JSON.stringify(next) === JSON.stringify(old)) break;
+        data.moments = data.moments?.map((m) =>
+          m.id === old.id
+            ? { ...next, version: old.version + 1, updatedAt: now }
+            : m,
+        );
+      }
+      changed = true;
+      break;
+    }
     case 'create': {
       const input = valid(createEntrySchema, mutation.input);
       category(input.categoryId);
@@ -538,6 +605,12 @@ export function mutateGuest(
       if (ids.size) {
         data.entries = data.entries.filter((e) => !ids.has(e.id));
         data.focusDays = data.focusDays.filter((f) => !ids.has(f.entryId));
+        if (data.moments)
+          data.moments = data.moments.map((m) =>
+            m.entryId && ids.has(m.entryId)
+              ? { ...m, entryId: null, version: m.version + 1, updatedAt: now }
+              : m,
+          );
         changed = true;
       }
       break;
@@ -579,6 +652,7 @@ export async function commitGuestMutation(
 
 export function isDefaultGuestEmpty(data: GuestPackage): boolean {
   return (
+    !data.moments?.length &&
     !data.entries.length &&
     !data.focusDays.length &&
     data.categories.length === DEFAULT_CATEGORIES.length &&

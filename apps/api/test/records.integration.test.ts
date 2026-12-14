@@ -1146,3 +1146,115 @@ it('deletes a category atomically into trash, preserves old trash deadlines and 
   expect(final.data.trashEntries).toHaveLength(2);
   vi.mocked(clock.now).mockReturnValue(new Date('2026-10-26T04:00:00.000Z'));
 });
+
+it('saves moments with ownership, idempotency, versions and snapshot ETags, and keeps them after related entry cleanup', async () => {
+  const owner = await login(),
+    other = await login();
+  const e = await create(owner),
+    privateEntry = await create(other);
+  const before = await snapshot(owner),
+    momentId = randomUUID();
+  const input = {
+    id: momentId,
+    date: '2026-10-26',
+    time: '19:00',
+    content: '朋友临时约饭',
+    entryId: e.entry.id,
+  };
+  const made = await call(owner, 'post', '/moments').send(input).expect(201);
+  expect(made.body.data.moment).toMatchObject({ ...input, version: 1 });
+  const saved = await snapshot(owner);
+  expect(saved.data.moments?.[0]?.content).toBe(input.content);
+  expect(saved.data.entries).toHaveLength(1);
+  expect(saved.data.focusDays).toHaveLength(0);
+  expect(saved.response.headers.etag).not.toBe(before.response.headers.etag);
+  await call(owner, 'get', '/snapshot')
+    .set('If-None-Match', saved.response.headers.etag)
+    .expect(304);
+  const duplicate = await call(owner, 'post', '/moments')
+    .send(input)
+    .expect(201);
+  expect(duplicate.body.meta.dataVersion).toBe(made.body.meta.dataVersion);
+  await call(owner, 'post', '/moments')
+    .send({ ...input, content: '不同内容' })
+    .expect(409);
+  await call(owner, 'post', '/moments')
+    .send({ ...input, id: randomUUID(), entryId: privateEntry.entry.id })
+    .expect(404);
+  await call(other, 'patch', '/moments/' + momentId)
+    .send({ expectedVersion: 1, content: '不允许' })
+    .expect(404);
+  await call(other, 'delete', '/moments/' + momentId)
+    .send({ expectedVersion: 1 })
+    .expect(404);
+  await call(owner, 'post', '/moments')
+    .send({ ...input, id: randomUUID(), time: '24:00' })
+    .expect(422);
+  await call(owner, 'patch', '/moments/' + momentId)
+    .send({ expectedVersion: 1, content: '约饭后散步', time: null })
+    .expect(200);
+  await call(owner, 'patch', '/moments/' + momentId)
+    .send({ expectedVersion: 1, content: '迟到修改' })
+    .expect(409);
+  await call(owner, 'delete', '/entries/' + e.entry.id)
+    .send({ expectedVersion: 1 })
+    .expect(200);
+  expect((await snapshot(owner)).data.moments?.[0]?.entryId).toBe(e.entry.id);
+  const trash = await snapshot(owner);
+  await call(owner, 'post', '/trash/purge')
+    .send({ expectedDataVersion: trash.data.dataVersion })
+    .expect(201);
+  expect((await snapshot(owner)).data.moments?.[0]).toMatchObject({
+    content: '约饭后散步',
+    entryId: null,
+    version: 3,
+  });
+  const exported = await call(owner, 'get', '/exports/json').expect(200);
+  expect(JSON.parse(exported.text).moments[0].content).toBe('约饭后散步');
+  await call(owner, 'delete', '/moments/' + momentId)
+    .send({ expectedVersion: 2 })
+    .expect(409);
+  await call(owner, 'delete', '/moments/' + momentId)
+    .send({ expectedVersion: 3 })
+    .expect(200);
+  expect((await snapshot(owner)).data.moments).toEqual([]);
+});
+
+it('imports a guest package containing only moments and does not resurrect them on repeated admission', async () => {
+  const { createGuestPackage, mutateGuest, importJobSchema } =
+    await import('@dayline/contracts');
+  const owner = await login();
+  const now = clock.now().toISOString(),
+    momentId = randomUUID();
+  const local = mutateGuest(
+    createGuestPackage(randomUUID, now),
+    {
+      kind: 'createMoment',
+      input: {
+        id: momentId,
+        date: '2026-10-26',
+        content: '手游更新',
+        time: null,
+        entryId: null,
+      },
+    },
+    now,
+  );
+  const prepared = await call(owner, 'post', '/guest-admissions/prepare')
+    .send({ clientOperationId: randomUUID(), package: local })
+    .expect(201);
+  const plan = importJobSchema.parse(prepared.body.data);
+  expect(plan.status).toBe('committed');
+  expect(plan.result?.momentsCreated).toBe(1);
+  const imported = (await snapshot(owner)).data.moments?.[0];
+  if (!imported) throw new Error('Missing imported moment');
+  await call(owner, 'delete', '/moments/' + imported.id)
+    .send({ expectedVersion: imported.version })
+    .expect(200);
+  const repeated = await call(owner, 'post', '/guest-admissions/prepare')
+    .send({ clientOperationId: randomUUID(), package: local })
+    .expect(201);
+  const again = importJobSchema.parse(repeated.body.data);
+  expect(again.result?.momentsCreated).toBe(0);
+  expect((await snapshot(owner)).data.moments).toEqual([]);
+});

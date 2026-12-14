@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MomentImportSummary from './components/MomentImportSummary.vue';
 import {
   admissionStatusLabel,
   formatBeijingTime,
@@ -129,6 +130,7 @@ function chooseRow(index: number, event: Event) {
           })
         }}
       </p>
+      <MomentImportSummary :rows="job.momentRows ?? []" />
       <h3>{{ tr('common.categoryMapping') }}</h3>
       <div v-for="(c, index) in categories" :key="c.sourceId" class="form-grid">
         <label

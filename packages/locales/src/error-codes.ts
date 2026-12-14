@@ -25,6 +25,7 @@ export const errorMessageKeys: Readonly<Record<string, string>> = {
   FOCUS_REMOVAL_CONFIRMATION_REQUIRED:
     'errors.dateRangeChangesWillRemoveEmphasisPlease',
   DATA_VERSION_CONFLICT: 'errors.theDataHasChangedPleaseRefreshAnd',
+  MOMENT_LIMIT_EXCEEDED: 'moments.limit',
   ENTRY_DELETED: 'errors.entryIsInTrash',
   TRASH_EXPIRED: 'errors.theEntryHasExceededTheRecoveryPeriod',
   RATE_LIMITED: 'errors.theOperationIsTooFrequentPleaseTry',

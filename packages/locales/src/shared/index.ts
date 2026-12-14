@@ -1,3 +1,5 @@
+import momentsZh from './zh-CN/moments.json' with { type: 'json' };
+import momentsEn from './en/moments.json' with { type: 'json' };
 import filesZh from './zh-CN/file-errors.json' with { type: 'json' };
 import filesEn from './en/file-errors.json' with { type: 'json' };
 import zh0 from './zh-CN/account.json' with { type: 'json' };
@@ -48,6 +50,7 @@ import en21 from './en/uuid.json' with { type: 'json' };
 import en22 from './en/workspace.json' with { type: 'json' };
 export const sharedMessages: Record<'zh-CN' | 'en', Record<string, string>> = {
   'zh-CN': {
+    ...momentsZh,
     ...filesZh,
     ...zh0,
     ...zh1,
@@ -74,6 +77,7 @@ export const sharedMessages: Record<'zh-CN' | 'en', Record<string, string>> = {
     ...zh22,
   },
   en: {
+    ...momentsEn,
     ...filesEn,
     ...en0,
     ...en1,

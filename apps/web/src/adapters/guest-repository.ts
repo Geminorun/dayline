@@ -147,6 +147,11 @@ export class WebGuestRepository implements GuestRepository {
         );
       const completed = await this.fileMappings(op.ownerId);
       if (
+        (frozen.momentRows ?? []).some(
+          (row) =>
+            row.action === 'create_copy' &&
+            completed.has(row.sourceKey + '@' + row.sourceDigest),
+        ) ||
         frozen.rows.some(
           (row) =>
             row.action === 'create_copy' &&
@@ -175,6 +180,13 @@ export class WebGuestRepository implements GuestRepository {
         skipped: applied.skipped,
         mappings: applied.mappings,
         categoryMappings: applied.categoryMappings,
+        ...(frozen.momentRows?.length
+          ? {
+              momentsCreated: applied.momentsCreated,
+              momentsSkipped: applied.momentsSkipped,
+              momentMappings: applied.momentMappings,
+            }
+          : {}),
         committedAt: now,
       };
       const done: ImportJobDto = {

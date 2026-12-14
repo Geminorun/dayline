@@ -181,3 +181,31 @@ it('opens card details with a native button while keeping each action independen
   await w.get('.entry-view').trigger('click');
   expect(w.emitted('view')).toHaveLength(1);
 });
+
+it('shows related daily moments on their exact dates without changing focus status', async () => {
+  const w = details({
+    focusDays: [],
+    moments: [
+      {
+        id: 'moment',
+        entryId: entry.id,
+        date: '2026-11-25',
+        time: '19:00',
+        content: '被朋友叫去吃饭',
+        version: 1,
+        createdAt: entry.createdAt,
+        updatedAt: entry.updatedAt,
+      },
+    ],
+  });
+  expect(day(w, '2026-11-25').attributes('aria-label')).toContain('1 条片段');
+  expect(day(w, '2026-11-25').find('.calendar-moment-icon').exists()).toBe(
+    true,
+  );
+  expect(w.findAll('.is-focus')).toHaveLength(0);
+  expect(w.get('.calendar-moment-list').text()).toContain(
+    '19:00被朋友叫去吃饭',
+  );
+  await day(w, '2026-11-26').trigger('click');
+  expect(w.find('.calendar-moment-list').exists()).toBe(false);
+});

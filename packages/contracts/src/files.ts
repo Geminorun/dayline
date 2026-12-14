@@ -12,6 +12,7 @@ import {
 } from '@dayline/core';
 import {
   categoryDtoSchema,
+  momentsSchema,
   entryDtoSchema,
   focusDayDtoSchema,
   dateSchema,
@@ -20,12 +21,18 @@ import {
   colorSchema,
   versionSchema,
 } from './records.js';
-import type { CategoryDto, EntryDto, FocusDayDto } from './records.js';
+import type {
+  CategoryDto,
+  EntryDto,
+  FocusDayDto,
+  MomentDto,
+} from './records.js';
 import type {
   ImportJobDto,
   ImportReviewInput,
   ImportRow,
   NormalizedImportSource,
+  MomentImportRow,
 } from './imports.js';
 import { guestPackageSchema, GuestError } from './guest.js';
 import type { GuestPackage } from './guest.js';
@@ -84,12 +91,14 @@ export const backupSchema = z
       .max(20),
     entries: z.array(entryDtoSchema.strict()).max(10_000),
     focusDays: z.array(focusDayDtoSchema.strict()).max(100_000),
+    moments: momentsSchema,
   })
   .strict();
 export type FileCloud = {
   categories: CategoryDto[];
   entries: EntryDto[];
   focusDays: FocusDayDto[];
+  moments?: MomentDto[] | undefined;
 };
 function fail(message: string, issues: FileError['issues'] = []): never {
   throw new FileError('IMPORT_INVALID', message, issues);
@@ -145,6 +154,7 @@ function validateSource(source: NormalizedImportSource, now: string) {
     categories: source.categories,
     entries: source.entries,
     focusDays: source.focusDays,
+    moments: source.moments,
   });
   if (!graph.success)
     fail(
@@ -248,6 +258,7 @@ export function parseImportFile(
         purgeAfter: e.purgeAfter ? new Date(e.purgeAfter).toISOString() : null,
       })),
       focusDays: b.focusDays,
+      moments: b.moments,
       file: {
         digest,
         rows: b.entries.map((e, i) => ({
@@ -890,6 +901,7 @@ export function exportJson(cloud: FileCloud, now: string) {
         categories: cloud.categories,
         entries: cloud.entries,
         focusDays: cloud.focusDays,
+        moments: cloud.moments,
       }),
     null,
     2,
@@ -934,6 +946,13 @@ export function applyFilePlan(
   unchanged: number;
   skipped: number;
   mappings: { sourceKey: string; sourceDigest: string; targetId: string }[];
+  momentsCreated?: number;
+  momentsSkipped?: number;
+  momentMappings?: {
+    sourceKey: string;
+    sourceDigest: string;
+    targetId: string;
+  }[];
   categoryMappings: {
     sourceKey: string;
     sourceDigest: string;
@@ -944,6 +963,7 @@ export function applyFilePlan(
     categories: cloud.categories.map((c) => ({ ...c })),
     entries: cloud.entries.map((e) => ({ ...e })),
     focusDays: cloud.focusDays.map((f) => ({ ...f })),
+    ...(cloud.moments ? { moments: cloud.moments.map((m) => ({ ...m })) } : {}),
   };
   const categoryIds = new Map<string, string>();
   for (const c of plan.categoryMappings) {
@@ -992,7 +1012,7 @@ export function applyFilePlan(
       });
   }
   const index = fileIndex(next);
-  const result = {
+  const result: ReturnType<typeof applyFilePlan> = {
     cloud: next,
     created: 0,
     updated: 0,
@@ -1156,6 +1176,13 @@ export function applyFilePlan(
       targetId,
     });
   }
+  if (plan.momentRows?.length) {
+    const applied = applyMomentImport(next, plan, now);
+    next.moments = applied.moments;
+    result.momentsCreated = applied.created;
+    result.momentsSkipped = applied.skipped;
+    result.momentMappings = applied.mappings;
+  }
   if (
     next.categories.length > 20 ||
     new Set(next.categories.map((c) => c.name)).size !==
@@ -1203,6 +1230,8 @@ export function guestFileCommit(
   if (
     !result.created &&
     !result.updated &&
+    JSON.stringify(result.cloud.moments ?? []) ===
+      JSON.stringify(current.moments ?? []) &&
     JSON.stringify(result.cloud.categories) ===
       JSON.stringify(current.categories)
   )
@@ -1458,6 +1487,8 @@ export function createLocalFilePlan(
     })),
     result: null,
   };
+  if (source.moments?.length)
+    plan.momentRows = prepareMomentImport(source, cloud, uuid, processed);
   initializeFilePlan(plan, source, cloud, processed, now);
   finishLocalPlan(plan, cloud.categories);
   return plan;
@@ -1562,4 +1593,113 @@ export function reviewLocalFilePlan(
   next.planRevision++;
   finishLocalPlan(next, cloud.categories);
   return next;
+}
+
+/** Import moments as explicit copies; receipts prevent resurrecting deleted targets. */
+export function prepareMomentImport(
+  source: NormalizedImportSource,
+  cloud: FileCloud,
+  uuid: () => string,
+  processed: ReadonlyMap<string, { sourceDigest: string; targetId: string }>,
+): MomentImportRow[] {
+  const existing = new Map(
+    (cloud.moments ?? []).map((moment) => [moment.id, moment]),
+  );
+  return (source.moments ?? []).map((moment) => {
+    const sourceKey = `${source.sourceNamespace}:moment:${moment.id}`;
+    const sourceDigest = fileHash({
+      date: moment.date,
+      content: moment.content,
+      time: moment.time,
+      entryId: moment.entryId,
+    });
+    const prior = importSourceReceipt(processed, sourceKey, sourceDigest);
+    const candidate = existing.get(moment.id);
+    const same =
+      candidate &&
+      candidate.content === moment.content &&
+      candidate.date === moment.date &&
+      candidate.time === moment.time &&
+      candidate.entryId === moment.entryId
+        ? candidate
+        : null;
+    return {
+      sourceKey,
+      sourceDigest,
+      source: moment,
+      candidateId: uuid(),
+      action:
+        prior?.sourceDigest === sourceDigest || same ? 'skip' : 'create_copy',
+      previousTargetId:
+        prior?.sourceDigest === sourceDigest
+          ? prior.targetId
+          : (same?.id ?? prior?.targetId ?? null),
+    };
+  });
+}
+export function applyMomentImport(
+  cloud: FileCloud,
+  plan: ImportJobDto,
+  now: string,
+) {
+  const moments = (cloud.moments ?? []).map((moment) => ({ ...moment }));
+  const momentIds = new Set(moments.map((moment) => moment.id));
+  const entries = new Set(cloud.entries.map((entry) => entry.id));
+  const links = new Map(
+    plan.rows.map((row) => [
+      row.source.id,
+      row.action === 'create_copy'
+        ? row.candidateId
+        : (row.previousTargetId ??
+          row.file?.current?.id ??
+          row.file?.requestedId ??
+          null),
+    ]),
+  );
+  const mappings: {
+    sourceKey: string;
+    sourceDigest: string;
+    targetId: string;
+  }[] = [];
+  let created = 0,
+    skipped = 0;
+  for (const row of plan.momentRows ?? []) {
+    if (row.action === 'skip') {
+      skipped++;
+      if (row.previousTargetId)
+        mappings.push({
+          sourceKey: row.sourceKey,
+          sourceDigest: row.sourceDigest,
+          targetId: row.previousTargetId,
+        });
+      continue;
+    }
+    if (momentIds.has(row.candidateId))
+      throw new GuestError(
+        'PREVIEW_STALE',
+        msg('errors.theRecordOrPlanHasChangedPlease'),
+      );
+    const related = row.source.entryId
+      ? (links.get(row.source.entryId) ??
+        (entries.has(row.source.entryId) ? row.source.entryId : null))
+      : null;
+    momentIds.add(row.candidateId);
+    moments.push({
+      ...row.source,
+      id: row.candidateId,
+      entryId: related && entries.has(related) ? related : null,
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    mappings.push({
+      sourceKey: row.sourceKey,
+      sourceDigest: row.sourceDigest,
+      targetId: row.candidateId,
+    });
+    created++;
+  }
+  if (moments.length > 10_000)
+    throw new GuestError('MOMENT_LIMIT_EXCEEDED', msg('moments.limit'));
+  return { moments, created, skipped, mappings };
 }

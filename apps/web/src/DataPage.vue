@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MomentImportSummary from './components/MomentImportSummary.vue';
 import { tr, messageRef, renderMessage } from './i18n/index';
 import { msg } from '@dayline/locales';
 import AccountExports from './AccountExports.vue';
@@ -76,7 +77,11 @@ const rows = computed(() =>
   visibleRows.value.slice(page.value * 50, page.value * 50 + 50),
 );
 const importCount = computed(
-  () => (plan.value?.counts?.create ?? 0) + (plan.value?.counts?.update ?? 0),
+  () =>
+    (plan.value?.counts?.create ?? 0) +
+    (plan.value?.counts?.update ?? 0) +
+    (plan.value?.momentRows?.filter((row) => row.action === 'create_copy')
+      .length ?? 0),
 );
 watch(rowFilter, () => {
   page.value = 0;
@@ -805,6 +810,7 @@ const fieldLabel: Record<string, string> = {
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="notice" role="status" class="notice">{{ notice }}</p>
     <template v-if="view === 'summary'">
+      <p class="muted">{{ tr('moments.jsonHint') }}</p>
       <section
         v-if="action !== 'import'"
         class="record-panel data-file-actions"
@@ -905,6 +911,7 @@ const fieldLabel: Record<string, string> = {
                       : tr('common.importCanceled')
               }}
             </h2>
+            <MomentImportSummary :rows="plan.momentRows ?? []" />
             <div class="import-counts">
               <span
                 >{{ tr('common.new')

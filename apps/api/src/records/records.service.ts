@@ -3,6 +3,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { businessToday, nextCategoryColor } from '@dayline/core';
 import type {
   CreateCategoryInput,
+  CreateMomentInput,
+  PatchMomentInput,
   ReorderCategoriesInput,
   PatchCategoryInput,
   DeleteCategoryInput,
@@ -23,6 +25,7 @@ import { Clock } from './clock.js';
 import { categoryOrder, nextCategoryPosition } from './category-order.js';
 import {
   calendarDate,
+  momentDto,
   databaseDate,
   categoryDto,
   entryDto,
@@ -739,6 +742,14 @@ export class RecordsService {
             );
         }
       }
+      await tx.dailyMoment.updateMany({
+        where: { userId: actor.userId, entryId: { in: ids } },
+        data: {
+          entryId: null,
+          version: { increment: 1 },
+          updatedAt: this.clock.now(),
+        },
+      });
       await tx.entry.deleteMany({
         where: {
           userId: actor.userId,
@@ -749,6 +760,84 @@ export class RecordsService {
       return {
         data: { success: true as const, purgedCount: ids.length },
         changed: ids.length > 0,
+      };
+    });
+  }
+  createMoment(actor: Actor, input: CreateMomentInput) {
+    return this.write(actor, async (tx) => {
+      const old = await tx.dailyMoment.findUnique({ where: { id: input.id } });
+      if (old) {
+        if (
+          old.userId !== actor.userId ||
+          calendarDate(old.date) !== input.date ||
+          old.content !== input.content ||
+          old.time !== input.time ||
+          old.entryId !== input.entryId
+        )
+          throw new AppError(
+            409,
+            'IDEMPOTENCY_KEY_REUSED',
+            msg('errors.recordIdNotAvailable'),
+          );
+        return { data: { moment: momentDto(old) }, changed: false };
+      }
+      if (input.entryId)
+        await this.entry(tx, actor.userId, input.entryId, true);
+      if (
+        (await tx.dailyMoment.count({ where: { userId: actor.userId } })) >=
+        10_000
+      )
+        throw new AppError(422, 'MOMENT_LIMIT_EXCEEDED', msg('moments.limit'));
+      const moment = await tx.dailyMoment.create({
+        data: {
+          ...input,
+          userId: actor.userId,
+          date: databaseDate(input.date),
+        },
+      });
+      return { data: { moment: momentDto(moment) }, changed: true };
+    });
+  }
+  patchMoment(actor: Actor, id: string, input: PatchMomentInput) {
+    return this.write(actor, async (tx) => {
+      const old = await tx.dailyMoment.findFirst({
+        where: { id, userId: actor.userId },
+      });
+      if (!old) throw notFound();
+      checkVersion(input.expectedVersion, old.version);
+      if (input.entryId && input.entryId !== old.entryId)
+        await this.entry(tx, actor.userId, input.entryId, true);
+      const fields = {
+        ...(input.date === undefined ? {} : { date: databaseDate(input.date) }),
+        ...(input.content === undefined ? {} : { content: input.content }),
+        ...(input.time === undefined ? {} : { time: input.time }),
+        ...(input.entryId === undefined ? {} : { entryId: input.entryId }),
+      };
+      const changed =
+        (input.date !== undefined && input.date !== calendarDate(old.date)) ||
+        (input.content !== undefined && input.content !== old.content) ||
+        (input.time !== undefined && input.time !== old.time) ||
+        (input.entryId !== undefined && input.entryId !== old.entryId);
+      const moment = changed
+        ? await tx.dailyMoment.update({
+            where: { id },
+            data: { ...fields, version: { increment: 1 } },
+          })
+        : old;
+      return { data: { moment: momentDto(moment) }, changed };
+    });
+  }
+  deleteMoment(actor: Actor, id: string, expectedVersion: number) {
+    return this.write(actor, async (tx) => {
+      const old = await tx.dailyMoment.findFirst({
+        where: { id, userId: actor.userId },
+      });
+      if (!old) throw notFound();
+      checkVersion(expectedVersion, old.version);
+      await tx.dailyMoment.delete({ where: { id } });
+      return {
+        data: { success: true as const, deletedMomentId: id },
+        changed: true,
       };
     });
   }
@@ -779,6 +868,10 @@ export class RecordsService {
           where: { userId: actor.userId },
           orderBy: categoryOrder,
         });
+        const moments = await tx.dailyMoment.findMany({
+          where: { userId: actor.userId },
+          orderBy: [{ date: 'asc' }, { id: 'asc' }],
+        });
         const entries = await tx.$queryRaw<
           { active: EntryDto[]; trash: EntryDto[] }[]
         >`WITH public_entries AS (SELECT start_date, id, deleted_at, json_build_object('id',id,'categoryId',category_id,'title',title,'startDate',to_char(start_date,'YYYY-MM-DD'),'endDate',to_char(end_date,'YYYY-MM-DD'),'version',version,'focusVersion',focus_version,'deletedAt',to_char(deleted_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'purgeAfter',to_char(purge_after AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'createdAt',to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'updatedAt',to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) AS dto FROM entries WHERE user_id=${actor.userId}::uuid) SELECT COALESCE(json_agg(dto ORDER BY start_date,id) FILTER(WHERE deleted_at IS NULL),'[]'::json) AS active, COALESCE(json_agg(dto ORDER BY start_date,id) FILTER(WHERE deleted_at IS NOT NULL),'[]'::json) AS trash FROM public_entries`;
@@ -797,6 +890,7 @@ export class RecordsService {
             businessToday: today,
             complete: true as const,
             categories: categories.map(categoryDto),
+            moments: moments.map(momentDto),
             entries: entries[0]?.active ?? [],
             trashEntries: entries[0]?.trash ?? [],
             focusDays: focus[0]?.days ?? [],

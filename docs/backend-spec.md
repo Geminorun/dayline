@@ -1427,3 +1427,18 @@ API 不返回能把这些状态混成“已同步”的模糊成功。后端无�
 
 
 最终工程证据、容量实测限制及全部验收边界见 [最终验收](final-acceptance.md)、[第七阶段交接](stage7-handoff.md)；自托管及恢复闸门见 [运维指南](self-hosting.md)。历史阶段状态按对应交接记录，不将未配置的微信 / Resend 或真机列为已验收。
+
+
+### 当天片段 API 与存储
+
+新增 `daily_moments`：UUID 主键、所属用户、日历日期 date、1–500 字 content、可空 HH:mm time、可空关联事项 entry_id、version、created_at / updated_at。按 user_id/date/id 和 entry_id 索引；账号删除级联清除，关联事项永久删除解除关系。迁移 `20261214000000_daily_moments` 仅新增表和索引。
+
+| 方法与路径 | 输入 | 成功 data |
+| --- | --- | --- |
+| POST `/api/v1/moments` | `{id,date,content,time:null或HH:mm,entryId:null或UUID}` | `{moment:MomentDto}`，201 |
+| PATCH `/api/v1/moments/:id` | `{expectedVersion,...待修改字段}` | `{moment:MomentDto}`，200 |
+| DELETE `/api/v1/moments/:id` | `{expectedVersion}` | `{success:true,deletedMomentId}`，200 |
+
+所有操作复用 Actor、authEpoch、账号状态与用户行锁；用户数据归属和关联事项所属用户由服务端校验。创建同 ID 同内容重试不重复写入，不同内容或其他用户 ID 返回 409。编辑与删除按版本检查，并发冲突保留客户端输入；变更与用户 dataVersion 在同一事务提交，无变化不增加版本。片段通过受保护的完整 `/snapshot` 返回，ETag 和一致事务包含片段，不提供整份快照写回。
+
+游客包 / JSON 备份可选 moments 字段兼容旧数据；新服务端快照总返回 moments。导入计划含有界 momentRows，回执含 momentsCreated、momentsSkipped 和 momentMappings，与原事项计数分开；副本使用计划冻结的新 ID，关联事项根据已导入目标重映射。重复来源的完成回执防止被清理的片段复活。跨账号合并保持片段 ID 和关联事项 ID，在同一锁序事务迁移所属用户。导入预览到期及合并恢复期结束须同时清理片段私人内容，最小回执不含文本。

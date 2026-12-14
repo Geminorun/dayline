@@ -219,7 +219,6 @@ const pageLabel = computed(() =>
         : tr('common.account'))),
 );
 function selectCalendar(date: string) {
-  recordView.selectedDate = date;
   void router.push({ path: '/day', query: { date } });
 }
 function selectCategory(id: string) {

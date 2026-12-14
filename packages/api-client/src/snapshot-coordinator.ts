@@ -5,6 +5,8 @@ import {
   snapshotDtoSchema,
   snapshotEnvelopeSchema,
   entryResultSchema,
+  momentResultSchema,
+  deleteMomentResultSchema,
   categoryResultSchema,
   focusResultSchema,
 } from '@dayline/contracts';
@@ -221,7 +223,18 @@ export class SnapshotCoordinator {
     const entry = entryResultSchema.safeParse(data),
       category = categoryResultSchema.safeParse(data),
       focus = focusResultSchema.safeParse(data);
-    if (entry.success) {
+    const moment = momentResultSchema.safeParse(data),
+      deletedMoment = deleteMomentResultSchema.safeParse(data);
+    if (moment.success) {
+      next.moments = [
+        ...(next.moments ?? []).filter((m) => m.id !== moment.data.moment.id),
+        moment.data.moment,
+      ];
+    } else if (deletedMoment.success) {
+      next.moments = (next.moments ?? []).filter(
+        (m) => m.id !== deletedMoment.data.deletedMomentId,
+      );
+    } else if (entry.success) {
       const e = entry.data.entry;
       next.entries = next.entries.filter((v) => v.id !== e.id);
       next.trashEntries = next.trashEntries.filter((v) => v.id !== e.id);

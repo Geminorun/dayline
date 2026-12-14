@@ -1,6 +1,8 @@
 import { msg } from '@dayline/locales';
 import {
   categoryResultSchema,
+  momentResultSchema,
+  deleteMomentResultSchema,
   categoryOrderResultSchema,
   entryResultSchema,
   focusResultSchema,
@@ -10,6 +12,8 @@ import {
 } from '@dayline/contracts';
 import type {
   CreateCategoryInput,
+  CreateMomentInput,
+  PatchMomentInput,
   ReorderCategoriesInput,
   PatchCategoryInput,
   DeleteCategoryInput,
@@ -22,6 +26,33 @@ import { ClientError } from '@dayline/api-client';
 import type { ApiClient } from './index.js';
 export function createRecordsClient(api: ApiClient) {
   return {
+    createMoment(input: CreateMomentInput) {
+      return api.request('/api/v1/moments', {
+        requireDataVersion: true,
+        method: 'POST',
+        account: true,
+        body: input,
+        decode: momentResultSchema.parse,
+      });
+    },
+    updateMoment(id: string, input: PatchMomentInput) {
+      return api.request(`/api/v1/moments/${id}`, {
+        requireDataVersion: true,
+        method: 'PATCH',
+        account: true,
+        body: input,
+        decode: momentResultSchema.parse,
+      });
+    },
+    deleteMoment(id: string, expectedVersion: number) {
+      return api.request(`/api/v1/moments/${id}`, {
+        requireDataVersion: true,
+        method: 'DELETE',
+        account: true,
+        body: { expectedVersion },
+        decode: deleteMomentResultSchema.parse,
+      });
+    },
     async snapshot() {
       const response = await api.request('/api/v1/snapshot', {
         account: true,

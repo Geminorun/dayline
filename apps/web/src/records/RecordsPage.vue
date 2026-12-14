@@ -31,6 +31,9 @@ import {
 
 import type {
   CreateEntryInput,
+  CreateMomentInput,
+  PatchMomentInput,
+  MomentDto,
   EntryDto,
   GuestMutation,
   PatchEntryInput,
@@ -41,6 +44,7 @@ import { records, errorMessage } from './record-service';
 import EntryEditor from './EntryEditor.vue';
 import EntryDetails from './EntryDetails.vue';
 import EntryRow from './EntryRow.vue';
+import DailyMoments from './DailyMoments.vue';
 import CategoryManager from './CategoryManager.vue';
 import TimelineView from './TimelineView.vue';
 import PlannerIcon from '../components/PlannerIcon.vue';
@@ -378,6 +382,25 @@ async function save(
       records.update(id, input),
     );
 }
+async function saveMoment(
+  input: CreateMomentInput | PatchMomentInput,
+  moment: MomentDto | null,
+) {
+  if (moment && 'expectedVersion' in input)
+    return mutate({ kind: 'updateMoment', id: moment.id, input }, () =>
+      records.updateMoment(moment.id, input),
+    );
+  if ('id' in input)
+    return mutate({ kind: 'createMoment', input }, () =>
+      records.createMoment(input),
+    );
+}
+async function removeMoment(moment: MomentDto) {
+  return mutate(
+    { kind: 'deleteMoment', id: moment.id, expectedVersion: moment.version },
+    () => records.deleteMoment(moment.id, moment.version),
+  );
+}
 async function focus(entry: EntryDto) {
   const existing = snapshot.value?.focusDays.find(
     (f) => f.entryId === entry.id && f.date === selectedDate.value,
@@ -434,7 +457,6 @@ function categoryName(id: string) {
 }
 function changeDate(date: string) {
   if (isCalendarDate(date)) {
-    selectedDate.value = date;
     void router.replace({ query: { date } });
   }
 }
@@ -837,152 +859,169 @@ const recent = computed(
           </footer>
         </section>
         <div v-else class="content-grid">
-          <section class="schedule-panel">
-            <div class="panel-header">
-              <div class="section-title">
-                <h2>
-                  {{
-                    filter.status === 'ended'
-                      ? tr('records.thisDayIsOver')
-                      : filter.status === 'all'
-                        ? tr('common.onThisDayWhatIRecorded')
-                        : tr('records.whatYouAreDoingOnThisDay')
-                  }}
-                </h2>
-                <span>{{ visible.length }}</span>
-              </div>
-            </div>
-            <div class="schedule-tools">
-              <CategoryTabs
-                :key="snapshot.userId"
-                :categories="snapshot.categories"
-                :selected="filter.categoryId"
-                :disabled="busy || readonly"
-                :reorder="reorderCategories"
-                @select="filter.categoryId = $event"
-              />
-              <InlineSearch v-model="filter.search" /><FocusHelp
-                :date="selectedDate"
-                :count="dailyFocusCount"
-                :future="selectedDate > today"
-                :selected="recordView.focusOnly"
-                @toggle="recordView.focusOnly = !recordView.focusOnly"
-              /><FileTools />
-            </div>
-            <div
-              class="state-filters"
-              role="group"
-              :aria-label="tr('common.filterRecordStatus')"
-            >
-              <button
-                v-for="status in statuses"
-                :key="status.value"
-                class="state-tab"
-                :class="{ active: filter.status === status.value }"
-                :aria-pressed="filter.status === status.value"
-                @click="filter.status = status.value"
-              >
-                {{ status.label }}</button
-              ><button v-if="hasFilter" class="state-tab" @click="resetFilters">
-                {{ tr('common.clearFilters') }}
-              </button>
-            </div>
-            <div class="event-area">
-              <div v-if="!visible.length" class="empty-state">
-                <div class="empty-art" aria-hidden="true">
-                  <div class="empty-paper"><i></i><i></i><i></i></div>
-                  <div class="empty-sun"><PlannerIcon name="sun" /></div>
+          <div class="daily-main-column">
+            <DailyMoments
+              :key="mode + ':' + snapshot.userId"
+              :date="selectedDate"
+              :moments="snapshot.moments ?? []"
+              :entries="[...snapshot.entries, ...snapshot.trashEntries]"
+              :busy="busy"
+              :readonly="readonly"
+              :save="saveMoment"
+              :remove="removeMoment"
+              @view="(entry) => open(entry, false)"
+            />
+            <section class="schedule-panel">
+              <div class="panel-header">
+                <div class="section-title">
+                  <h2>
+                    {{
+                      filter.status === 'ended'
+                        ? tr('records.thisDayIsOver')
+                        : filter.status === 'all'
+                          ? tr('common.onThisDayWhatIRecorded')
+                          : tr('records.whatYouAreDoingOnThisDay')
+                    }}
+                  </h2>
+                  <span>{{ visible.length }}</span>
                 </div>
-                <h3>
-                  {{
-                    hasFilter
-                      ? tr('records.thereIsNoMatchingRecordHereYet')
-                      : snapshot.entries.length
-                        ? tr('records.thereAreNoEntriesInProgressOn')
-                        : tr('records.recordAnExperienceStartingToday')
-                  }}
-                </h3>
-                <p v-if="hasFilter">
-                  {{ tr('records.tryOtherCategoriesOrStatusesOrChange') }}
-                </p>
-                <p v-else-if="snapshot.entries.length">
-                  {{ tr('records.switchToTheEndedEntryOrSelect') }}
-                </p>
-                <p v-else>
-                  {{ tr('records.aBookIVeBeenReadingFor') }}<br />{{
-                    tr('records.youCanAllStayHereAndSlowly')
-                  }}
-                </p>
+              </div>
+              <div class="schedule-tools">
+                <CategoryTabs
+                  :key="snapshot.userId"
+                  :categories="snapshot.categories"
+                  :selected="filter.categoryId"
+                  :disabled="busy || readonly"
+                  :reorder="reorderCategories"
+                  @select="filter.categoryId = $event"
+                />
+                <InlineSearch v-model="filter.search" /><FocusHelp
+                  :date="selectedDate"
+                  :count="dailyFocusCount"
+                  :future="selectedDate > today"
+                  :selected="recordView.focusOnly"
+                  @toggle="recordView.focusOnly = !recordView.focusOnly"
+                /><FileTools />
+              </div>
+              <div
+                class="state-filters"
+                role="group"
+                :aria-label="tr('common.filterRecordStatus')"
+              >
                 <button
+                  v-for="status in statuses"
+                  :key="status.value"
+                  class="state-tab"
+                  :class="{ active: filter.status === status.value }"
+                  :aria-pressed="filter.status === status.value"
+                  @click="filter.status = status.value"
+                >
+                  {{ status.label }}</button
+                ><button
                   v-if="hasFilter"
-                  class="demo-link"
+                  class="state-tab"
                   @click="resetFilters"
                 >
-                  {{ tr('common.clearFilter') }}</button
-                ><button
-                  v-else-if="!readonly"
-                  class="demo-link"
-                  @click="open(null)"
-                >
-                  {{
-                    snapshot.entries.length
-                      ? tr('common.recordANewEntry')
-                      : tr('records.recordYourselfFirst')
-                  }}
-                  →
+                  {{ tr('common.clearFilters') }}
                 </button>
               </div>
-              <ul v-else class="entry-list">
-                <EntryRow
-                  v-for="entry in visible.slice(0, limit)"
-                  :key="entry.id"
-                  :entry="entry"
-                  :category="categoryName(entry.categoryId)"
-                  :color="
-                    snapshot.categories.find((c) => c.id === entry.categoryId)
-                      ?.color ?? '#A0A4B3'
-                  "
-                  :today="today"
-                  :date="selectedDate"
-                  :focused="
-                    snapshot.focusDays.some(
-                      (f) =>
-                        f.entryId === entry.id &&
-                        f.date === selectedDate &&
-                        f.focused,
-                    )
-                  "
-                  :focus-count="
-                    snapshot.focusDays.filter(
-                      (f) => f.entryId === entry.id && f.focused,
-                    ).length
-                  "
-                  :busy="busy"
-                  :readonly="readonly"
-                  @view="open(entry, false)"
-                  @edit="open(entry)"
-                  @finish="finishEntry(entry)"
-                  @remove="confirm = { kind: 'delete', entry: { ...entry } }"
-                  @focus="focus(entry)"
-                />
-              </ul>
-              <button
-                v-if="visible.length > limit"
-                class="demo-link"
-                @click="limit += 40"
-              >
-                {{
-                  tr('records.showMoreShown', {
-                    value0: Math.min(limit, visible.length),
-                    value1: visible.length,
-                  })
-                }}
+              <div class="event-area">
+                <div v-if="!visible.length" class="empty-state">
+                  <div class="empty-art" aria-hidden="true">
+                    <div class="empty-paper"><i></i><i></i><i></i></div>
+                    <div class="empty-sun"><PlannerIcon name="sun" /></div>
+                  </div>
+                  <h3>
+                    {{
+                      hasFilter
+                        ? tr('records.thereIsNoMatchingRecordHereYet')
+                        : snapshot.entries.length
+                          ? tr('records.thereAreNoEntriesInProgressOn')
+                          : tr('records.recordAnExperienceStartingToday')
+                    }}
+                  </h3>
+                  <p v-if="hasFilter">
+                    {{ tr('records.tryOtherCategoriesOrStatusesOrChange') }}
+                  </p>
+                  <p v-else-if="snapshot.entries.length">
+                    {{ tr('records.switchToTheEndedEntryOrSelect') }}
+                  </p>
+                  <p v-else>
+                    {{ tr('records.aBookIVeBeenReadingFor') }}<br />{{
+                      tr('records.youCanAllStayHereAndSlowly')
+                    }}
+                  </p>
+                  <button
+                    v-if="hasFilter"
+                    class="demo-link"
+                    @click="resetFilters"
+                  >
+                    {{ tr('common.clearFilter') }}</button
+                  ><button
+                    v-else-if="!readonly"
+                    class="demo-link"
+                    @click="open(null)"
+                  >
+                    {{
+                      snapshot.entries.length
+                        ? tr('common.recordANewEntry')
+                        : tr('records.recordYourselfFirst')
+                    }}
+                    →
+                  </button>
+                </div>
+                <ul v-else class="entry-list">
+                  <EntryRow
+                    v-for="entry in visible.slice(0, limit)"
+                    :key="entry.id"
+                    :entry="entry"
+                    :category="categoryName(entry.categoryId)"
+                    :color="
+                      snapshot.categories.find((c) => c.id === entry.categoryId)
+                        ?.color ?? '#A0A4B3'
+                    "
+                    :today="today"
+                    :date="selectedDate"
+                    :focused="
+                      snapshot.focusDays.some(
+                        (f) =>
+                          f.entryId === entry.id &&
+                          f.date === selectedDate &&
+                          f.focused,
+                      )
+                    "
+                    :focus-count="
+                      snapshot.focusDays.filter(
+                        (f) => f.entryId === entry.id && f.focused,
+                      ).length
+                    "
+                    :busy="busy"
+                    :readonly="readonly"
+                    @view="open(entry, false)"
+                    @edit="open(entry)"
+                    @finish="finishEntry(entry)"
+                    @remove="confirm = { kind: 'delete', entry: { ...entry } }"
+                    @focus="focus(entry)"
+                  />
+                </ul>
+                <button
+                  v-if="visible.length > limit"
+                  class="demo-link"
+                  @click="limit += 40"
+                >
+                  {{
+                    tr('records.showMoreShown', {
+                      value0: Math.min(limit, visible.length),
+                      value1: visible.length,
+                    })
+                  }}
+                </button>
+              </div>
+              <button v-if="!readonly" class="add-inline" @click="open(null)">
+                <PlannerIcon name="plus" />{{ tr('common.recordSomething') }}
               </button>
-            </div>
-            <button v-if="!readonly" class="add-inline" @click="open(null)">
-              <PlannerIcon name="plus" />{{ tr('common.recordSomething') }}
-            </button>
-          </section>
+            </section>
+          </div>
           <aside class="insights-column">
             <section class="distribution-panel">
               <div class="panel-header">
@@ -1107,6 +1146,7 @@ const recent = computed(
           "
           :categories="snapshot.categories"
           :focus-days="snapshot.focusDays"
+          :moments="snapshot.moments ?? []"
           :today="today"
           :initial-date="recordView.activeView === 'day' ? selectedDate : today"
           :readonly="readonly"

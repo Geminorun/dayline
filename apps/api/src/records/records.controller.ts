@@ -18,6 +18,10 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
   categoryDtoSchema,
+  createMomentSchema,
+  patchMomentSchema,
+  momentResultSchema,
+  deleteMomentResultSchema,
   categoryResultSchema,
   categoryOrderResultSchema,
   reorderCategoriesSchema,
@@ -293,6 +297,58 @@ export class RecordsController {
     return this.written(
       request,
       this.records.purge(actor(request), parse(purgeTrashSchema, body)),
+    );
+  }
+  @Post('moments')
+  @ApiOperation({ summary: '稳定 ID 新建当天片段' })
+  @ApiBody({ schema: dtoSchema(createMomentSchema) })
+  @ApiResponse({ status: 201, schema: dataResponseSchema(momentResultSchema) })
+  createMoment(@Req() request: Request, @Body() body: unknown) {
+    return this.written(
+      request,
+      this.records.createMoment(
+        actor(request),
+        parse(createMomentSchema, body),
+      ),
+    );
+  }
+  @Patch('moments/:id')
+  @ApiOperation({ summary: '按版本更新当天片段' })
+  @ApiBody({ schema: dtoSchema(patchMomentSchema) })
+  @ApiResponse({ status: 200, schema: dataResponseSchema(momentResultSchema) })
+  patchMoment(
+    @Req() request: Request,
+    @Param('id') value: string,
+    @Body() body: unknown,
+  ) {
+    return this.written(
+      request,
+      this.records.patchMoment(
+        actor(request),
+        id(value),
+        parse(patchMomentSchema, body),
+      ),
+    );
+  }
+  @Delete('moments/:id')
+  @ApiOperation({ summary: '按版本删除当天片段' })
+  @ApiBody({ schema: dtoSchema(expectedVersionSchema) })
+  @ApiResponse({
+    status: 200,
+    schema: dataResponseSchema(deleteMomentResultSchema),
+  })
+  deleteMoment(
+    @Req() request: Request,
+    @Param('id') value: string,
+    @Body() body: unknown,
+  ) {
+    return this.written(
+      request,
+      this.records.deleteMoment(
+        actor(request),
+        id(value),
+        parse(expectedVersionSchema, body).expectedVersion,
+      ),
     );
   }
   @Get('snapshot')

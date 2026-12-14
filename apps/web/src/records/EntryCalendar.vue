@@ -2,11 +2,12 @@
 import { computed, ref, watch } from 'vue';
 import {
   dateOrdinal,
+  selectDailyMoments,
   isCalendarDate,
   monthCalendarDates,
   shiftMonth,
 } from '@dayline/core';
-import type { EntryDto } from '@dayline/contracts';
+import type { EntryDto, MomentDto } from '@dayline/contracts';
 import { calendarLabel, tr } from '../i18n/index';
 import IconButton from '../components/IconButton.vue';
 import PlannerIcon from '../components/PlannerIcon.vue';
@@ -14,6 +15,7 @@ import PlannerIcon from '../components/PlannerIcon.vue';
 const props = defineProps<{
   entry: EntryDto;
   focusDates: string[];
+  moments?: MomentDto[];
   today: string;
   initialDate: string;
   color: string;
@@ -29,6 +31,18 @@ watch(
     month.value = selected.value.slice(0, 7);
   },
   { immediate: true },
+);
+const relatedMoments = computed(() =>
+  (props.moments ?? []).filter((moment) => moment.entryId === props.entry.id),
+);
+const momentCounts = computed(() => {
+  const counts = new Map<string, number>();
+  for (const moment of relatedMoments.value)
+    counts.set(moment.date, (counts.get(moment.date) ?? 0) + 1);
+  return counts;
+});
+const selectedMoments = computed(() =>
+  selectDailyMoments(relatedMoments.value, selected.value),
 );
 const days = computed(() => monthCalendarDates(month.value + '-01'));
 const focused = computed(() => new Set(props.focusDates));
@@ -64,6 +78,9 @@ function dayLabel(date: string) {
     endpoint(date),
     date === props.today ? tr('common.today') : '',
     dayStatus(date),
+    momentCounts.value.has(date)
+      ? tr('moments.count', { count: momentCounts.value.get(date) })
+      : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -162,9 +179,12 @@ const weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
         >
           <span class="entry-calendar-number">{{ Number(date.slice(8)) }}</span>
           <span class="entry-calendar-marks" aria-hidden="true"
-            ><PlannerIcon v-if="focused.has(date)" name="star" /><small>{{
-              endpoint(date)
-            }}</small></span
+            ><PlannerIcon v-if="focused.has(date)" name="star" />
+            <PlannerIcon
+              v-if="momentCounts.has(date)"
+              name="list"
+              class="calendar-moment-icon"
+            /><small>{{ endpoint(date) }}</small></span
           >
         </button>
         <span v-else aria-hidden="true"></span>
@@ -187,6 +207,16 @@ const weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
       }}</span>
       <span>{{ dayStatus(selected) }}</span>
     </div>
+    <ul
+      v-if="selectedMoments.length"
+      class="calendar-moment-list"
+      :aria-label="tr('moments.dayNotes')"
+    >
+      <li v-for="moment in selectedMoments" :key="moment.id">
+        <time v-if="moment.time">{{ moment.time }}</time
+        ><span>{{ moment.content }}</span>
+      </li>
+    </ul>
   </section>
 </template>
 
@@ -330,6 +360,30 @@ const weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
   min-height: 13px;
   max-width: 100%;
 }
+.entry-calendar-marks .calendar-moment-icon {
+  fill: none;
+}
+.calendar-moment-list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+}
+.calendar-moment-list li {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  padding: 8px 0;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.calendar-moment-list time {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.calendar-moment-list span {
+  min-width: 0;
+}
 .entry-calendar-marks small {
   font-size: 9px;
   min-width: 0;
@@ -391,6 +445,30 @@ const weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 @media (max-width: 400px) {
   .entry-calendar-marks {
     gap: 1px;
+  }
+  .entry-calendar-marks .calendar-moment-icon {
+    fill: none;
+  }
+  .calendar-moment-list {
+    list-style: none;
+    padding: 0;
+    margin: 10px 0 0;
+  }
+  .calendar-moment-list li {
+    display: flex;
+    gap: 10px;
+    font-size: 12px;
+    padding: 8px 0;
+    color: var(--ink-soft);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .calendar-moment-list time {
+    flex-shrink: 0;
+    color: var(--muted);
+  }
+  .calendar-moment-list span {
+    min-width: 0;
   }
   .entry-calendar-marks small {
     font-size: 8px;

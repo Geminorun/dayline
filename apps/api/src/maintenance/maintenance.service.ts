@@ -189,6 +189,22 @@ export class MaintenanceService
     for (const userId of [...new Set(trash.map((e) => e.userId))].sort())
       await this.db.transaction(async (tx) => {
         await this.lock(tx, [userId]);
+        await tx.dailyMoment.updateMany({
+          where: {
+            userId,
+            entryId: {
+              in: trash
+                .filter((entry) => entry.userId === userId)
+                .map((entry) => entry.id),
+            },
+            entry: { purgeAfter: { lte: this.clock.now() } },
+          },
+          data: {
+            entryId: null,
+            version: { increment: 1 },
+            updatedAt: this.clock.now(),
+          },
+        });
         const result = await tx.entry.deleteMany({
           where: {
             userId,
@@ -211,6 +227,12 @@ export class MaintenanceService
         OR: [
           { input: { not: Prisma.DbNull } },
           { plan: { path: ['rows'], not: [] } },
+          {
+            AND: [
+              { plan: { path: ['momentRows'], not: Prisma.DbNull } },
+              { plan: { path: ['momentRows'], not: [] } },
+            ],
+          },
           { plan: { path: ['categoryMappings'], not: [] } },
         ],
       },
@@ -228,6 +250,7 @@ export class MaintenanceService
         const plan = importJobSchema.parse(current.plan);
         if (plan.status === 'preview') plan.status = 'expired';
         plan.rows = [];
+        plan.momentRows = [];
         plan.categoryMappings = [];
         plan.canCommit = false;
         await tx.importJob.update({
@@ -277,6 +300,8 @@ export class MaintenanceService
         if (plan.status === 'preview') plan.status = 'expired';
         plan.entries = [];
         plan.targetEntries = [];
+        plan.moments = [];
+        plan.targetMoments = [];
         plan.focusDays = [];
         plan.targetFocusDays = [];
         plan.targetCategories = [];

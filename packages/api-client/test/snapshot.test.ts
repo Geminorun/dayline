@@ -271,3 +271,41 @@ it('keeps bulk-write reconciliation pending through later individual updates unt
   c.reset(userId);
   expect(c.requiresFullRefresh()).toBe(false);
 });
+
+it('applies acknowledged moment writes immediately and ignores a late edit receipt after deletion', async () => {
+  let visible: SnapshotDto | null = null;
+  const c = new SnapshotCoordinator(
+    'test',
+    { read: async () => null, write: async () => {} },
+    async () => response(snapshot('10')),
+    (value) => {
+      visible = value;
+    },
+    () => {},
+    () => 0,
+  );
+  c.reset(userId);
+  await c.refresh();
+  const moment = {
+    id: entryId,
+    date: '2026-10-26',
+    content: '朋友约饭',
+    time: '19:00',
+    entryId: null,
+    version: 1,
+    createdAt: time,
+    updatedAt: time,
+  };
+  c.written({ moment }, '11', time);
+  expect(observe(visible)?.moments).toEqual([moment]);
+  expect(observe(visible)?.entries).toHaveLength(1);
+  c.written(
+    { moment: { ...moment, content: '约饭后散步', version: 2 } },
+    '12',
+    time,
+  );
+  expect(observe(visible)?.moments?.[0]?.content).toBe('约饭后散步');
+  c.written({ success: true, deletedMomentId: moment.id }, '13', time);
+  c.written({ moment }, '11', time);
+  expect(observe(visible)?.moments).toEqual([]);
+});

@@ -477,6 +477,16 @@ describe('identity binding and atomic account merges with real PostgreSQL HTTP',
       b = await wx(),
       aEntry = await entry(a),
       bEntry = await entry(b);
+    const sourceMoment = randomUUID();
+    await call(b, 'post', '/moments')
+      .send({
+        id: sourceMoment,
+        date: '2026-10-10',
+        content: '临时约饭',
+        time: '19:00',
+        entryId: bEntry,
+      })
+      .expect(201);
     const old = await snap(b),
       cat = old.categories.find(
         (c) => old.entries.find((e) => e.id === bEntry)?.categoryId === c.id,
@@ -501,6 +511,8 @@ describe('identity binding and atomic account merges with real PostgreSQL HTTP',
     const original = await snap(b),
       p = await preview(a, b);
     expect(p.entries).toHaveLength(1);
+    expect(p.moments?.[0]?.id).toBe(sourceMoment);
+    expect(p.sourceSummary.moments).toBe(1);
     expect(
       p.categoryMappings.some(
         (c) =>
@@ -536,6 +548,11 @@ describe('identity binding and atomic account merges with real PostgreSQL HTTP',
     expect(target.id).toBe(a.id);
     const s = await snap(target);
     expect(s.entries.map((e) => e.id)).toContain(aEntry);
+    expect(s.moments?.[0]).toMatchObject({
+      id: sourceMoment,
+      entryId: bEntry,
+      content: '临时约饭',
+    });
     expect(s.trashEntries.find((e) => e.id === bEntry)?.purgeAfter).toBe(
       original.trashEntries[0]?.purgeAfter,
     );
